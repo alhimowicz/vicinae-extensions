@@ -85,7 +85,7 @@ test("only an actual Chrome shortcut in the selected profile upgrades a pending 
     assert.equal(app.icon, join(directory, "padded-icon.png"));
     assert.equal(listApps(directory).length, 1);
     const upgraded = readFileSync(ownPath, "utf8");
-    assert.ok(upgraded.includes(`StartupWMClass=chrome-${info.appId}-Profile_1`));
+    assert.ok(upgraded.includes(`StartupWMClass=com.google.Chrome.flextop.chrome-${info.appId}-Profile_1`));
     assert.ok(readFileSync(nativePath, "utf8").includes("NoDisplay=true"));
     assert.equal(readFileSync(nativePath, "utf8").match(/X-Vicinae-Pwa-Owner=(.+)/)?.[1], app.id);
     execFileSync("desktop-file-validate", [ownPath]);

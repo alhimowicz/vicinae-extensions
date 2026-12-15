@@ -51,6 +51,18 @@ A borderless launcher with a native identity also needs a new launcher when swit
 
 Removing a launcher keeps website sessions and data. For a managed PWA it also restores the browser's original shortcut. Uninstall the PWA itself through the browser's app settings. Remove launchers before uninstalling this extension if you no longer want them.
 
+### Tray icons on GNOME
+
+Select a web app in **Web Apps** and choose **Enable Tray Icon** or **Disable Tray Icon** for that app. The same per-app choice is available in **Create Web App** and **Edit Web App**. There is no global tray switch. Only enabled, running apps appear in the tray. Each icon has **Show**, **Hide** and **Close App** actions. Show restores the app's windows; Hide minimizes them while keeping their pages running. Close App closes that app's windows without closing the rest of your browser. An icon stays visible while any of the app's windows are open, including minimized windows, and disappears when its last window closes. The tray checks running windows about once a second. Chrome profiles and sign-ins stay in use.
+
+New apps leave **Enable Tray Icon** off by default. For enabled apps, **Alt+F4** minimizes their windows instead of closing their pages, allowing their message connections and notifications to continue. Other windows and app dialogs close normally. The title-bar **×**, **Ctrl+W** and **Close App** still close the page. Existing per-app choices are retained.
+
+This requires Vicinae's GNOME Shell extension, GNOME Settings Daemon's custom shortcuts, a tray extension such as Better Tray Icons or AppIndicator, Python with PyGObject, GTK 3, and Ayatana AppIndicator 3 (or AppIndicator 3). Failed setup restores the selected app's previous choice. A shared helper starts automatically when any app enables its tray icon and returns at login. Disabling or removing the last enabled app stops the helper, removes its login entry and restores the original Alt+F4 binding. Disabling one app does not affect the others. Disable tray icons for your apps before uninstalling Web Apps.
+
+The close handler is packaged with Web Apps and registered as a per-user GNOME custom shortcut. It uses Vicinae's existing window controls; it does not require another GNOME Shell extension. Tray matching accepts both unprefixed window identities and the selected browser's Flatpak-prefixed form across updates. If those controls become unavailable, it restores native Alt+F4 and asks you to press the shortcut again. Original bindings are saved in `$XDG_CONFIG_HOME/vicinae/web-apps-close-shortcut.json` while enabled.
+
+The login entry is `$XDG_CONFIG_HOME/autostart/io.vicinae.WebAppTray.desktop`, with the usual `~/.config` fallback. If necessary, you can stop and disable it directly with `python3 <extension-support-directory>/runtime/webapp-tray.py --disable`.
+
 ### PWA installation
 
 **Prefer a PWA when available** is enabled for new browser apps. The extension reads the public page's web-app manifest and looks for a matching installed PWA in the chosen browser and profile. If necessary, it opens that browser profile and asks you to use its **Install** action and confirm installation. This is a guided flow: the extension cannot silently install into a running browser profile.
@@ -79,7 +91,7 @@ Move with **Super+drag**, close with **Alt+F4** or **Ctrl+W**, reload with **Ctr
 
 Launchers and cached icons use `$XDG_DATA_HOME/applications` and `$XDG_DATA_HOME/icons/hicolor/256x256/apps`, with the usual `~/.local/share` fallback. Browser executables and user-data locations are discovered rather than assuming a particular user, package manager or distribution. Custom profile names are supported.
 
-Flatpak launchers use the selected browser's application-ID prefix for GNOME matching; native and WebKit launchers use `io.vicinae.webapp.a…`. Launchers from the earlier local version remain readable and keep their IDs. Opening **Web Apps** refreshes their runtime paths without changing their website, profile, icon or pin identity. A malformed launcher is reported without preventing other apps from loading.
+Flatpak launchers use the selected browser's application-ID prefix for GNOME matching; native and WebKit launchers use `io.vicinae.webapp.a…`. Current Flatpak Chromium browsers also prefix their Wayland window identities with `<browser-id>.flextop.`. Opening **Web Apps** repairs outdated launcher identities and refreshes runtime paths without changing their website, profile, icon, tray choice or pin identity. Launchers from the earlier local version remain readable and keep their IDs. A malformed launcher is reported without preventing other apps from loading.
 
 Helpers are copied from Vicinae's assets directory into its extension support directory. Launchers reference those stable helper paths and the discovered interpreters. The PWA watcher ends after installation, launcher changes/removal, or its two-minute deadline. Browser and WebKit windows intentionally remain independent of Vicinae's window.
 
@@ -97,6 +109,7 @@ Use Node.js 22.18+; development tests use Node's built-in TypeScript support. In
 npm ci
 npm run check
 npm run build
+python3 tests/tray_test.py
 ```
 
 The build installs locally through `vici build`. `npm ci` also generates the readable PWA helper from `src/pwa-worker.ts` using the declared esbuild dependency, because the store invokes `vici build` directly. Generated helpers are not committed. To build without updating the local installation:
@@ -106,3 +119,5 @@ npx vici build --out dist/web-apps
 ```
 
 In a GNOME session with the borderless dependencies installed, run `python3 tests/native_test.py` for the live WebKit check. See [PUBLISHING.md](PUBLISHING.md) for submission preparation. The extension is MIT licensed; the bundled Dashboard Icons index retains its upstream Apache-2.0 license in `assets/dashboard-icons.LICENSE`.
+
+With tray icons enabled in a GNOME session, `python3 tests/tray_integration_test.py` verifies registration and the real Show/Hide menu actions using a temporary test window. It removes its test launcher afterward.

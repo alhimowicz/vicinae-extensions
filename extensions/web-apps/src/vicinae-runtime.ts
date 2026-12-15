@@ -10,7 +10,7 @@ export function getRuntime(): Runtime {
   const { pythonPath } = getPreferenceValues<{ pythonPath?: string }>();
   const directory = join(environment.supportPath, "runtime");
   mkdirSync(directory, { recursive: true });
-  for (const file of ["pwa-worker.cjs", "webapp.py"]) {
+  for (const file of ["pwa-worker.cjs", "webapp.py", "webapp-tray.py"]) {
     const target = join(directory, file);
     const source = readFileSync(join(environment.assetsPath, file));
     if (!existsSync(target) || !readFileSync(target).equals(source)) {

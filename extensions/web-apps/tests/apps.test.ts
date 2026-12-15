@@ -63,10 +63,48 @@ test("existing Chrome launchers from the first version remain editable", () => {
     const loaded = listApps(directory)[0];
     assert.equal(loaded.id, legacy.id);
     assert.equal(loaded.frameless, false);
+    assert.equal(loaded.keepRunning, false);
     assert.equal(updateApp(loaded, "ChatGPT Work", loaded.url, loaded.profile, loaded, directory).name, "ChatGPT Work");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("background mode is opt-in for new web apps and remains editable per app", () => {
+  const directory = mkdtempSync(join(tmpdir(), "vicinae-background-apps-"));
+  try {
+    const ordinary = createApp("Ordinary", "https://example.com/ordinary", "Default", directory);
+    assert.equal(ordinary.keepRunning, false);
+    const app = createApp("Background", "https://example.com/background", "Default", directory, { keepRunning: true });
+    assert.equal(app.keepRunning, true);
+    assert.equal(listApps(directory).find((item) => item.id === app.id)?.keepRunning, true);
+    const updated = updateApp(app, app.name, app.url, app.profile, { ...app, keepRunning: false }, directory);
+    assert.equal(updated.id, app.id);
+    assert.equal(updated.keepRunning, false);
+    assert.equal(normalizeApp("Old", "https://example.com/old", "Default").keepRunning, false);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Flatpak window identities include the exported prefix and repairs preserve launcher settings", () => {
+  const directory = mkdtempSync(join(tmpdir(), "vicinae-window-identity-"));
+  try {
+    const app = createApp("Songsterr", "https://www.songsterr.com/", "Profile 1", directory, { browser, runtime, keepRunning: true });
+    const path = join(directory, `${app.id}.desktop`);
+    const expected = "com.google.Chrome.flextop.chrome-www.songsterr.com__-Profile_1";
+    assert.ok(readFileSync(path, "utf8").includes(`StartupWMClass=${expected}\n`));
+    writeFileSync(path, readFileSync(path, "utf8").replace(expected, "chrome-www.songsterr.com__-Profile_1"));
+    const saved = listApps(directory)[0];
+    assert.notEqual(readFileSync(path, "utf8"), desktopEntry(saved, directory));
+    const repaired = updateApp(saved, saved.name, saved.url, saved.profile, saved, directory);
+    assert.deepEqual(repaired, app);
+    assert.ok(readFileSync(path, "utf8").includes(`StartupWMClass=${expected}\n`));
+    execFileSync("desktop-file-validate", [path]);
+    assert.ok(desktopEntry({ ...app, browser: { ...browser, flatpakId: undefined } }).includes("StartupWMClass=chrome-www.songsterr.com__-Profile_1\n"));
+    assert.ok(desktopEntry({ ...app, browser: { ...browser, flatpakId: "com.brave.Browser" } }).includes("StartupWMClass=com.brave.Browser.flextop.chrome-www.songsterr.com__-Profile_1\n"));
+    assert.ok(desktopEntry({ ...app, frameless: true }).includes(`StartupWMClass=${app.id}\n`));
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("GNOME parses Exec arguments literally, including percent, quotes and shell syntax", () => {

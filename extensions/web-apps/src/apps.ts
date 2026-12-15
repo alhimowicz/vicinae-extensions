@@ -12,7 +12,7 @@ import type { Runtime } from "./runtime.ts";
 export { getProfiles } from "./browsers.ts";
 export type { Profile } from "./browsers.ts";
 
-export type AppOptions = { icon?: string; iconSource?: string; frameless?: boolean; preferPwa?: boolean; pwa?: PwaInfo; pwaDesktopId?: string; browser?: Browser; runtime?: Runtime };
+export type AppOptions = { icon?: string; iconSource?: string; frameless?: boolean; preferPwa?: boolean; keepRunning?: boolean; pwa?: PwaInfo; pwaDesktopId?: string; browser?: Browser; runtime?: Runtime };
 export type WebApp = { id: string; name: string; url: string; profile: string } & AppOptions;
 
 const applicationsDirectory = join(dataHome(), "applications");
@@ -42,7 +42,7 @@ export function normalizeApp(name: string, input: string, profile: string, optio
   const pwa = preferPwa && options.pwa ? validatePwa(options.pwa, url.href) : undefined;
   const pwaDesktopId = pwa ? options.pwaDesktopId : undefined;
   if (pwaDesktopId && (!/^[a-zA-Z\d_.-]+$/.test(pwaDesktopId) || !pwaDesktopId.includes(`chrome-${pwa!.appId}-`))) throw new Error("Invalid Chrome PWA desktop identity.");
-  return { id, name, url: url.href, profile, icon: options.icon, iconSource: options.iconSource?.trim() ?? "", frameless: options.frameless === true, preferPwa, pwa, pwaDesktopId, browser, runtime };
+  return { id, name, url: url.href, profile, icon: options.icon, iconSource: options.iconSource?.trim() ?? "", frameless: options.frameless === true, preferPwa, keepRunning: options.keepRunning === true, pwa, pwaDesktopId, browser, runtime };
 }
 
 function desktopString(value: string): string {
@@ -56,11 +56,13 @@ function execArgument(value: string): string {
 
 export function desktopEntry(app: WebApp, directory = applicationsDirectory): string {
   const url = new URL(app.url);
+  const browser = app.browser || legacyBrowser();
   // Chrome's Wayland app ID is based on host/path and profile, not --class.
-  const windowClass = app.frameless ? nativeApplicationId(app.id)
+  let windowClass = app.frameless ? nativeApplicationId(app.id)
     : (app.pwaDesktopId && app.pwa ? `chrome-${app.pwa.appId}-${app.profile}`
       : `chrome-${url.hostname}_${url.pathname}-${app.profile}`).replace(/[\\/:*?"<>|\x00-\x20]/g, "_");
-  const browser = app.browser || legacyBrowser();
+  // Flatpak Chromium now includes its exported desktop-ID prefix in Wayland app IDs.
+  if (!app.frameless && browser.flatpakId) windowClass = `${browser.flatpakId}.flextop.${windowClass}`;
   const [program, args] = browserCommand(browser, app.profile, app.pwaDesktopId && app.pwa ? `--app-id=${app.pwa.appId}` : `--app=${app.url}`);
   if (app.frameless && !app.runtime?.python) throw new Error("Borderless windows require Python 3 with GTK 4, WebKitGTK 6 and PyGObject. Open Web Apps after installing them.");
   const command = app.frameless

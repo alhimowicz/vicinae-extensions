@@ -9,6 +9,7 @@ import { discoverBrowsers, legacyBrowser } from "./browsers";
 import type { Browser, BrowserPreferences } from "./browsers";
 import { getRuntime } from "./vicinae-runtime";
 import { execFileSync } from "node:child_process";
+import { setTrayIcon } from "./tray";
 
 export default function WebAppForm({ app, onSaved }: { app?: WebApp; onSaved?: () => void }) {
   const [name, setName] = useState(app?.name ?? "");
@@ -16,6 +17,7 @@ export default function WebAppForm({ app, onSaved }: { app?: WebApp; onSaved?: (
   const [iconSource, setIconSource] = useState(app?.iconSource ?? "");
   const [mode, setMode] = useState(app?.frameless ? "borderless" : "chrome");
   const [preferPwa, setPreferPwa] = useState(app?.preferPwa ?? true);
+  const [keepRunning, setKeepRunning] = useState(app?.keepRunning ?? false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [browsers, setBrowsers] = useState<Browser[]>([]);
   const [browserId, setBrowserId] = useState(app?.browser?.id ?? (app && !app.frameless ? legacyBrowser().id : ""));
@@ -65,7 +67,7 @@ export default function WebAppForm({ app, onSaved }: { app?: WebApp; onSaved?: (
         try { execFileSync(runtime.python, ["-c", "import gi; gi.require_version('Gtk','4.0'); gi.require_version('WebKit','6.0'); from gi.repository import Gtk,WebKit; assert hasattr(Gtk,'AlertDialog')"], { timeout: 5000, stdio: "ignore" }); }
         catch { throw new Error("Borderless mode requires Python PyGObject, GTK 4.10+ and WebKitGTK 6. Install those packages or choose browser mode."); }
       }
-      const draft = normalizeApp(name, url, profile, { frameless: mode === "borderless", iconSource, preferPwa, browser: mode === "chrome" ? browser : undefined, runtime }, app?.id);
+      const draft = normalizeApp(name, url, profile, { frameless: mode === "borderless", iconSource, preferPwa, keepRunning, browser: mode === "chrome" ? browser : undefined, runtime }, app?.id);
       if (app && app.url === draft.url && app.profile === profile && mode === "chrome" && preferPwa) {
         draft.pwa = app.pwa;
         draft.pwaDesktopId = app.pwaDesktopId;
@@ -79,11 +81,17 @@ export default function WebAppForm({ app, onSaved }: { app?: WebApp; onSaved?: (
         warning = result.warning;
         if (result.data) draft.icon = installIcon(draft.id, result.data);
       }
-      const saved = app ? updateApp(app, draft.name, draft.url, draft.profile, draft)
-        : createApp(draft.name, draft.url, draft.profile, undefined, draft, draft.id);
+      const options = { ...draft, keepRunning: app?.keepRunning ?? false };
+      let saved = app ? updateApp(app, draft.name, draft.url, draft.profile, options)
+        : createApp(draft.name, draft.url, draft.profile, undefined, options, draft.id);
+      try {
+        saved = await setTrayIcon(saved, keepRunning, runtime);
+      } catch (error) {
+        warning = `App saved, but its tray setting could not be applied: ${String(error)}`;
+      }
       if (saved.preferPwa && (!app || !app.preferPwa || app.url !== saved.url || app.profile !== saved.profile)) {
         const result = await tryInstallPwa(saved);
-        warning = result.message;
+        warning = [warning, result.message].filter(Boolean).join("\n");
         pendingInstall = result.status === "pending";
       }
       onSaved?.();
@@ -122,8 +130,10 @@ export default function WebAppForm({ app, onSaved }: { app?: WebApp; onSaved?: (
       </Form.Dropdown>}
       {mode === "chrome" && <Form.Checkbox id="preferPwa" title="Installation" label="Prefer a PWA when available" value={preferPwa} onChange={setPreferPwa}
         info="Confirm the installation in your browser. Until then, or if unavailable, the app opens in app mode with the same profile." />}
+      <Form.Checkbox id="keepRunning" title="Tray" label="Enable Tray Icon" value={keepRunning} onChange={setKeepRunning}
+        info="Shows an icon while this app is running. Alt+F4 keeps it running in the background; use Close App in its tray menu to quit." />
       <Form.Description text={mode === "borderless"
-        ? "No title bar or window buttons. Uses its own website sign-in. Move with Super+drag; close with Alt+F4."
+        ? "No title bar or window buttons. Uses its own website sign-in. Move with Super+drag; close with Ctrl+W."
         : "Reuses this browser profile's existing sign-ins. Window decorations depend on the browser and site."} />
       {app && <Form.Description text="Changes apply when you close and reopen the app. Your launcher and GNOME pins are kept." />}
     </Form>
